@@ -32,7 +32,7 @@ SELECT ?accident ?accidentLabel ?date ?fatalities ?countryLabel ?aircraftLabel W
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }
 ORDER BY DESC(?date)
-LIMIT 1000
+LIMIT 10000
 `
 	apiURL := "https://query.wikidata.org/sparql?query=" + url.QueryEscape(query)
 

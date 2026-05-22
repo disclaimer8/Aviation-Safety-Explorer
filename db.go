@@ -24,6 +24,21 @@ type Accident struct {
 	Lon            float64 `json:"lon"`
 }
 
+// Flight represents a single parsed flight ticket.
+type Flight struct {
+	ID            int    `json:"id"`
+	Origin        string `json:"origin"`
+	Destination   string `json:"destination"`
+	Date          string `json:"date"`
+	Price         string `json:"price"`
+	Airline       string `json:"airline"`
+	DepartureTime string `json:"departure_time"`
+	ArrivalTime   string `json:"arrival_time"`
+	Duration      string `json:"duration"`
+	Stops         string `json:"stops"`
+	CrawledAt     string `json:"crawled_at"`
+}
+
 // NormalizeDate attempts to convert various date strings into YYYY-MM-DD.
 func NormalizeDate(dateStr string) string {
 	dateStr = strings.TrimSpace(dateStr)
@@ -76,15 +91,36 @@ func InitDB(filepath string) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to create table: %w", err)
 	}
 
+	createFlightsTableQuery := `
+	CREATE TABLE IF NOT EXISTS flights (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		origin TEXT,
+		destination TEXT,
+		date TEXT,
+		price TEXT,
+		airline TEXT,
+		departure_time TEXT,
+		arrival_time TEXT,
+		duration TEXT,
+		stops TEXT,
+		crawled_at TEXT
+	);`
+	_, err = db.Exec(createFlightsTableQuery)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create flights table: %w", err)
+	}
+
 	// Try to alter table if it already exists from previous versions
 	db.Exec(`ALTER TABLE accidents ADD COLUMN lat REAL;`)
 	db.Exec(`ALTER TABLE accidents ADD COLUMN lon REAL;`)
+	db.Exec(`ALTER TABLE flights ADD COLUMN stops TEXT;`)
 
 	// Create Indexes for performance
 	indexes := []string{
 		`CREATE INDEX IF NOT EXISTS idx_aircraft ON accidents(aircraft_model);`,
 		`CREATE INDEX IF NOT EXISTS idx_operator ON accidents(operator);`,
 		`CREATE INDEX IF NOT EXISTS idx_date ON accidents(date);`,
+		`CREATE INDEX IF NOT EXISTS idx_flight_route ON flights(origin, destination, date);`,
 	}
 	for _, idx := range indexes {
 		db.Exec(idx)
@@ -244,3 +280,27 @@ func GetOperatorStats(db *sql.DB) ([]StatResult, error) {
 	return stats, nil
 }
 
+// GetFlights retrieves scraped flights from the database.
+func GetFlights(db *sql.DB, limit, offset int) ([]Flight, error) {
+	query := `SELECT id, origin, destination, date, price, airline, departure_time, arrival_time, duration, stops, crawled_at FROM flights ORDER BY id DESC LIMIT ? OFFSET ?`
+	rows, err := db.Query(query, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var flights []Flight
+	for rows.Next() {
+		var f Flight
+		var stops sql.NullString
+		if err := rows.Scan(&f.ID, &f.Origin, &f.Destination, &f.Date, &f.Price, &f.Airline, &f.DepartureTime, &f.ArrivalTime, &f.Duration, &stops, &f.CrawledAt); err != nil {
+			log.Println("Error scanning flight row:", err)
+			continue
+		}
+		if stops.Valid {
+			f.Stops = stops.String
+		}
+		flights = append(flights, f)
+	}
+	return flights, nil
+}

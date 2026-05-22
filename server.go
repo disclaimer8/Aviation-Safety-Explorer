@@ -25,6 +25,11 @@ func StartServer(db *sql.DB, port string) {
 		c.File("./static/index.html")
 	})
 
+	// Route for the flights dashboard
+	router.GET("/flights", func(c *gin.Context) {
+		c.File("./static/flights.html")
+	})
+
 	// API endpoint to get accidents
 	router.GET("/api/accidents", func(c *gin.Context) {
 		limitStr := c.DefaultQuery("limit", "100")
@@ -72,6 +77,35 @@ func StartServer(db *sql.DB, port string) {
 		}
 		c.Header("Cache-Control", "public, max-age=300")
 		c.JSON(http.StatusOK, stats)
+	})
+
+	// API endpoint to get flights
+	router.GET("/api/flights", func(c *gin.Context) {
+		limitStr := c.DefaultQuery("limit", "50")
+		offsetStr := c.DefaultQuery("offset", "0")
+
+		limit, err := strconv.Atoi(limitStr)
+		if err != nil {
+			limit = 50
+		}
+
+		offset, err := strconv.Atoi(offsetStr)
+		if err != nil {
+			offset = 0
+		}
+
+		flights, err := GetFlights(db, limit, offset)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.Header("Cache-Control", "public, max-age=60")
+		c.JSON(http.StatusOK, gin.H{
+			"data":   flights,
+			"limit":  limit,
+			"offset": offset,
+		})
 	})
 
 	// Lightweight map endpoint returning only geocoded locations
