@@ -238,6 +238,12 @@
     </div>
 
     <script>
+        // Every record comes from a scraped source, so it is text, never markup.
+        const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ENTITIES[c]);
+        // Blocks javascript: and other schemes in links.
+        const safeUrl = (v) => (/^https?:\/\//i.test(String(v ?? '').trim()) ? esc(String(v).trim()) : '#');
+
         async function fetchAccidents() {
             try {
                 // Fetch up to 100 recent accidents
@@ -264,12 +270,12 @@
                     const fat = item.fatalities ? item.fatalities.replace(/\s+/g, ' ') : '0';
 
                     tr.innerHTML = `
-                        <td>${item.date || 'Unknown'}</td>
-                        <td><strong>${item.aircraft_model || 'Unknown'}</strong></td>
-                        <td>${item.operator || '-'}</td>
-                        <td>${item.location || '-'}</td>
-                        <td class="${fat !== '0' && fat !== '' ? 'fatalities' : ''}">${fat || '0'}</td>
-                        <td><a href="${item.source_url}" class="source-link" target="_blank">View Details</a></td>
+                        <td>${esc(item.date || 'Unknown')}</td>
+                        <td><strong>${esc(item.aircraft_model || 'Unknown')}</strong></td>
+                        <td>${esc(item.operator || '-')}</td>
+                        <td>${esc(item.location || '-')}</td>
+                        <td class="${fat !== '0' && fat !== '' ? 'fatalities' : ''}">${esc(fat || '0')}</td>
+                        <td><a href="${safeUrl(item.source_url)}" class="source-link" target="_blank" rel="noopener">View Details</a></td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -355,7 +361,7 @@
                 if (points) {
                     points.forEach(p => {
                         const marker = L.marker([p.lat, p.lon]);
-                        marker.bindPopup(`<strong>${p.model}</strong><br>Fatalities: <span style="color:red">${p.fatalities}</span>`);
+                        marker.bindPopup(`<strong>${esc(p.model)}</strong><br>Fatalities: <span style="color:red">${esc(p.fatalities)}</span>`);
                         markers.addLayer(marker);
                     });
                 }
