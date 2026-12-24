@@ -39,13 +39,24 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
+// newRouter returns a router whose client address is the real peer. By default
+// gin believes X-Forwarded-For from anyone, so a client could choose the address
+// written to the access log. Behind a proxy, list that proxy here.
+func newRouter() *gin.Engine {
+	router := gin.Default()
+	if err := router.SetTrustedProxies(nil); err != nil {
+		log.Fatalf("Failed to set trusted proxies: %v", err)
+	}
+	return router
+}
+
 // StartServer initializes the Gin router and starts listening for HTTP requests.
 func StartServer(db *sql.DB, port string) {
 	// Start background geocoder
 	StartGeocoder(db)
 
 	gin.SetMode(gin.ReleaseMode)
-	router := gin.Default()
+	router := newRouter()
 
 	// Serve static files from the "static" directory
 	router.Static("/static", "./static")

@@ -138,21 +138,32 @@ func getFirstWord(s string) string {
 	return ""
 }
 
+// likeEscaper makes scraped text literal inside LIKE ... ESCAPE '\'.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 // InsertAccident inserts a new accident record into the database, with deduplication logic.
 func InsertAccident(db *sql.DB, accident Accident) error {
 	accident.NormalizedDate = NormalizeDate(accident.Date)
 
 	// Simple fuzzy logic: find record on same day where model or operator shares the first word.
-	modelQuery := "%" + getFirstWord(accident.AircraftModel) + "%"
-	opQuery := "%" + getFirstWord(accident.Operator) + "%"
-
-	// Skip fuzzy match if queries are just "%" (empty string)
-	if modelQuery == "%%" && opQuery == "%%" {
+	// An empty field matches nothing: LIKE '%%' would match every accident of that day.
+	var conditions []string
+	args := []any{accident.NormalizedDate}
+	for _, field := range []struct{ column, value string }{
+		{"aircraft_model", accident.AircraftModel},
+		{"operator", accident.Operator},
+	} {
+		if word := getFirstWord(field.value); word != "" {
+			conditions = append(conditions, field.column+` LIKE ? ESCAPE '\'`)
+			args = append(args, "%"+likeEscaper.Replace(word)+"%")
+		}
+	}
+	if len(conditions) == 0 {
 		return insertNew(db, accident)
 	}
 
-	query := `SELECT id, source_url FROM accidents WHERE normalized_date = ? AND (aircraft_model LIKE ? OR operator LIKE ?) LIMIT 1`
-	row := db.QueryRow(query, accident.NormalizedDate, modelQuery, opQuery)
+	query := `SELECT id, source_url FROM accidents WHERE normalized_date = ? AND (` + strings.Join(conditions, " OR ") + `) LIMIT 1`
+	row := db.QueryRow(query, args...)
 
 	var existingID int
 	var existingURL string
