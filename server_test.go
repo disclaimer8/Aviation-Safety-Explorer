@@ -58,3 +58,17 @@ func TestPagesEscapeScrapedText(t *testing.T) {
 		}
 	}
 }
+
+func TestForwardedHeaderIsNotTrusted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := newRouter()
+	var got string
+	router.GET("/ip", func(c *gin.Context) { got = c.ClientIP() })
+	req := httptest.NewRequest(http.MethodGet, "/ip", nil)
+	req.RemoteAddr = "203.0.113.9:1234"
+	req.Header.Set("X-Forwarded-For", "198.51.100.1")
+	router.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "203.0.113.9" {
+		t.Errorf("client address = %q, want the peer 203.0.113.9", got)
+	}
+}
