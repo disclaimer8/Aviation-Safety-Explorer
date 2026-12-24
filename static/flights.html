@@ -49,6 +49,9 @@
         <div class="flights-grid" id="flights-container"></div>
     </div>
     <script>
+        // Every record comes from a scraped source, so it is text, never markup.
+        const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ENTITIES[c]);
         async function fetchFlights() {
             try {
                 const response = await fetch('/api/flights?limit=50');
@@ -70,22 +73,22 @@
                     
                     card.innerHTML = `
                         <div class="flight-header">
-                            <div class="route">${flight.origin} <span class="plane-icon">✈</span> ${flight.destination}</div>
-                            <div class="price" style="font-size: 1.5rem; font-weight: 700; color: #10b981;">${flight.price}</div>
+                            <div class="route">${esc(flight.origin)} <span class="plane-icon">✈</span> ${esc(flight.destination)}</div>
+                            <div class="price" style="font-size: 1.5rem; font-weight: 700; color: #10b981;">${esc(flight.price)}</div>
                         </div>
                         <div class="flight-body" style="margin-top: 0.5rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 0.8rem; margin-bottom: 0.8rem;">
                                 <div>
-                                    <strong style="font-size: 1.1rem; color: #fff;">${flight.airline}</strong>
-                                    <div style="font-size: 0.9rem; margin-top: 0.2rem;">${flight.date}</div>
+                                    <strong style="font-size: 1.1rem; color: #fff;">${esc(flight.airline)}</strong>
+                                    <div style="font-size: 0.9rem; margin-top: 0.2rem;">${esc(flight.date)}</div>
                                 </div>
                                 <div style="text-align: right;">
-                                    <div style="font-weight: 600; color: #fff;">${flight.departure_time} - ${flight.arrival_time}</div>
-                                    <div style="font-size: 0.85rem; color: var(--accent);">${flight.duration} • ${flight.stops}</div>
+                                    <div style="font-weight: 600; color: #fff;">${esc(flight.departure_time)} - ${esc(flight.arrival_time)}</div>
+                                    <div style="font-size: 0.85rem; color: var(--accent);">${esc(flight.duration)} • ${esc(flight.stops)}</div>
                                 </div>
                             </div>
                             <div style="font-size: 0.8rem; text-align: right; opacity: 0.5;">
-                                Crawled at: ${new Date(flight.crawled_at).toLocaleString()}
+                                Crawled at: ${esc(new Date(flight.crawled_at).toLocaleString())}
                             </div>
                         </div>
                     `;

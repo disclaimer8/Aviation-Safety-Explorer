@@ -5,9 +5,39 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
+
+const maxPageSize = 500
+
+// pageParams reads ?limit= and ?offset=. SQLite treats a negative LIMIT as "no
+// limit", so anything below 1 falls back to the default.
+func pageParams(c *gin.Context, defaultLimit int) (limit, offset int) {
+	limit, err := strconv.Atoi(c.Query("limit"))
+	if err != nil || limit < 1 {
+		limit = defaultLimit
+	}
+	offset, err = strconv.Atoi(c.Query("offset"))
+	if err != nil || offset < 0 {
+		offset = 0
+	}
+	return min(limit, maxPageSize), offset
+}
+
+// newHTTPServer sets the timeouts that gin's own Run leaves out; without them an
+// idle or slow connection is held open forever.
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+}
 
 // StartServer initializes the Gin router and starts listening for HTTP requests.
 func StartServer(db *sql.DB, port string) {
@@ -32,18 +62,7 @@ func StartServer(db *sql.DB, port string) {
 
 	// API endpoint to get accidents
 	router.GET("/api/accidents", func(c *gin.Context) {
-		limitStr := c.DefaultQuery("limit", "100")
-		offsetStr := c.DefaultQuery("offset", "0")
-
-		limit, err := strconv.Atoi(limitStr)
-		if err != nil {
-			limit = 100
-		}
-
-		offset, err := strconv.Atoi(offsetStr)
-		if err != nil {
-			offset = 0
-		}
+		limit, offset := pageParams(c, 100)
 
 		accidents, err := GetAccidents(db, limit, offset)
 		if err != nil {
@@ -81,18 +100,7 @@ func StartServer(db *sql.DB, port string) {
 
 	// API endpoint to get flights
 	router.GET("/api/flights", func(c *gin.Context) {
-		limitStr := c.DefaultQuery("limit", "50")
-		offsetStr := c.DefaultQuery("offset", "0")
-
-		limit, err := strconv.Atoi(limitStr)
-		if err != nil {
-			limit = 50
-		}
-
-		offset, err := strconv.Atoi(offsetStr)
-		if err != nil {
-			offset = 0
-		}
+		limit, offset := pageParams(c, 50)
 
 		flights, err := GetFlights(db, limit, offset)
 		if err != nil {
@@ -143,7 +151,7 @@ func StartServer(db *sql.DB, port string) {
 	})
 
 	log.Printf("Server starting on http://localhost%s\n", port)
-	if err := router.Run(port); err != nil {
+	if err := newHTTPServer(port, router).ListenAndServe(); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
